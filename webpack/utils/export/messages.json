@@ -223,6 +223,10 @@
     "message": "Please refresh this tab to use the 2FAS Browser Extension",
     "description": ""
   },
+  "extTooltip": {
+    "message": "2FAS - Two Factor Authentication",
+    "description": ""
+  },
   "installTitle": {
     "message": "2FAS Browser Extension | Configuration",
     "description": ""
@@ -289,6 +293,14 @@
   },
   "installQRTimeoutButton": {
     "message": "Click here to regenerate",
+    "description": ""
+  },
+  "appName": {
+    "message": "2FAS Auth - Two Factor Authentication",
+    "description": ""
+  },
+  "appShortName": {
+    "message": "2FAS Auth",
     "description": ""
   },
   "appDesc": {
