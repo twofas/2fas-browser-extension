@@ -42,6 +42,7 @@ const optionsPageProdConfig = {
   mode: 'production',
   node: false,
   output: {
+    environment: { globalThis: true },
     path: path.join(__dirname, '../../public/optionsPage'),
     filename: '[name].bundle.js'
   },
