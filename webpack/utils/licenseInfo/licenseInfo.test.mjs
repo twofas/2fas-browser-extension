@@ -21,12 +21,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import collectPackages from './collectPackages.mjs';
+import collectPackages, { resolvePackageDir } from './collectPackages.mjs';
 import fetchRemoteVersions from './fetchRemoteVersions.mjs';
 import fetchRepositoryLicenseFiles, { parseGitHubRepository } from './fetchRepositoryLicenseFiles.mjs';
 import { LEGACY_COLUMNS, buildEntries, renderLicenseHtml, serializeLicenseJson } from './formatLicenseInfo.mjs';
 import { formatPerson, getLicenseType, parseYarnLock, readLicenseFiles, readReadmeLicenseSection } from './readPackageDetails.mjs';
-import { generateLicenseInfo } from '../generateLicenseInfo.mjs';
+import { createPnpResolver, generateLicenseInfo } from '../generateLicenseInfo.mjs';
 
 const APACHE_APPENDIX = 'Copyright [yyyy] [name of copyright owner]';
 
@@ -164,10 +164,75 @@ describe('collectPackages', () => {
     expect(byKey['beta@1.0.0'].dirs).toEqual([path.join('node_modules', 'alpha', 'node_modules', 'beta')]);
   });
 
+  it('uses an injected package lookup and writes the folders the way describeDir names them', () => {
+    const resolveDir = vi.fn((fromDir, name, rootDir) => resolvePackageDir(fromDir, name, rootDir));
+    const describeDir = dir => `${path.basename(dir)}@locator`;
+    const { packages } = collectPackages(root, { resolveDir, describeDir });
+    const alpha = packages.find(record => record.key === 'alpha@1.2.0');
+
+    expect(resolveDir).toHaveBeenCalled();
+    expect(alpha.dirs).toEqual(['alpha@locator']);
+
+    // License files are still read from the real folder, not from the described one.
+    const [entry] = buildEntries([alpha], { rootDir: root, remoteVersions: new Map(), lock: new Map() });
+
+    expect(entry).toMatchObject({ paths: 'alpha@locator', licenseFilesSource: 'package', licenseFiles: { NOTICE: 'Alpha notice' } });
+  });
+
   it('reports a required dependency that is not installed', () => {
     installPackage('node_modules/beta', { name: 'beta', version: '2.1.0', dependencies: { absent: '^1.0.0' } });
 
     expect(collectPackages(root).missing).toEqual(['absent@^1.0.0 (required by beta@2.1.0)']);
+  });
+});
+
+describe('createPnpResolver', () => {
+  /**
+   * Fake pnpapi resolving packages to folders of the temporary project.
+   * @param {Object<string, string>} folders - Package name to folder relative to the project root.
+   * @param {Object<string, string>} references - Folder relative to the project root to its Yarn reference.
+   * @return {Object} pnpapi stand-in.
+   */
+  const createPnp = (folders, references) => ({
+    resolveToUnqualified: request => {
+      const name = request.replace(/\/package\.json$/, '');
+
+      if (!folders[name]) {
+        throw new Error(`${name} is not installed`);
+      }
+
+      return request.endsWith('/package.json') ? path.join(root, folders[name], 'package.json') : null;
+    },
+    findPackageLocator: location => {
+      const folder = Object.keys(references).find(key => location.startsWith(path.join(root, key) + path.sep));
+
+      return folder ? { name: path.basename(folder), reference: references[folder] } : null;
+    }
+  });
+
+  it('resolves through package.json, so a name shared with a Node builtin is found too', () => {
+    installPackage('cache/punycode', { name: 'punycode', version: '2.3.1' });
+
+    const { resolveDir } = createPnpResolver(createPnp({ punycode: 'cache/punycode' }, {}));
+
+    expect(resolveDir(root, 'punycode')).toBe(path.join(root, 'cache/punycode'));
+  });
+
+  it('treats a package PnP cannot resolve as not installed', () => {
+    const { resolveDir } = createPnpResolver(createPnp({}, {}));
+
+    expect(resolveDir(root, 'other-platform-binary')).toBeNull();
+  });
+
+  it('writes the Yarn locator without the virtual prefix', () => {
+    const { describeDir } = createPnpResolver(createPnp({}, {
+      'cache/alpha': 'virtual:0123abcd#npm:1.2.0',
+      'cache/beta': 'npm:2.1.0'
+    }));
+
+    expect(describeDir(path.join(root, 'cache/alpha'), root)).toBe('alpha@npm:1.2.0');
+    expect(describeDir(path.join(root, 'cache/beta'), root)).toBe('beta@npm:2.1.0');
+    expect(describeDir(path.join(root, 'elsewhere/gamma'), root)).toBe(path.join('elsewhere', 'gamma'));
   });
 });
 
@@ -292,6 +357,26 @@ describe('readPackageDetails', () => {
     ].join('\n'));
 
     expect(lock.get('@scope/pkg@1.1.2')).toEqual({ resolved: 'https://example.com/pkg.tgz', integrity: 'sha512-x' });
+  });
+
+  it('parses a yarn berry lockfile, skipping its __metadata block', () => {
+    const lock = parseYarnLock([
+      '__metadata:',
+      '  version: 8',
+      '  cacheKey: 10c0',
+      '',
+      '"@scope/pkg@npm:^1.0.0, @scope/pkg@npm:^1.1.0":',
+      '  version: 1.1.2',
+      '  resolution: "@scope/pkg@npm:1.1.2"',
+      '  dependencies:',
+      '    other: "npm:^2.0.0"',
+      '  checksum: 10c0/abc',
+      '  languageName: node',
+      '  linkType: hard'
+    ].join('\n'));
+
+    expect([...lock.keys()]).toEqual(['@scope/pkg@1.1.2']);
+    expect(lock.get('@scope/pkg@1.1.2')).toEqual({ resolved: '@scope/pkg@npm:1.1.2', integrity: '10c0/abc' });
   });
 
   it('returns no README section when the README has no license heading', () => {

@@ -181,7 +181,9 @@ export const readReadmeLicenseSection = dir => {
 };
 
 /**
- * Parses a yarn v1 lockfile into resolved/integrity data keyed by name@version.
+ * Parses a yarn lockfile into resolved/integrity data keyed by name@version. Supports yarn v1 (`version "1.0.0"`,
+ * resolved URL, SRI integrity) and yarn berry (`version: 1.0.0`; the "resolution" locator and the cache "checksum"
+ * are stored as resolved and integrity).
  * @param {string} content - yarn.lock content.
  * @return {Map<string, { resolved: string, integrity: string }>} Lock data.
  */
@@ -196,8 +198,11 @@ export const parseYarnLock = content => {
    */
   const flush = () => {
     if (current?.version) {
-      for (const name of names) {
-        result.set(`${name}@${current.version}`, { resolved: current.resolved || '', integrity: current.integrity || '' });
+      for (const name of names.filter(item => item !== '__metadata')) {
+        result.set(`${name}@${current.version}`, {
+          resolved: current.resolved || current.resolution || '',
+          integrity: current.integrity || current.checksum || ''
+        });
       }
     }
 
@@ -222,7 +227,7 @@ export const parseYarnLock = content => {
       continue;
     }
 
-    const field = /^ {2}(version|resolved|integrity) "?([^"]*)"?$/.exec(line);
+    const field = /^ {2}(version|resolved|integrity|resolution|checksum):? "?([^"]*)"?$/.exec(line);
 
     if (field && current) {
       current[field[1]] = field[2];

@@ -90,10 +90,15 @@ const getDeclaredDependencies = (pkg, fields) => {
 /**
  * Walks the installed dependency graph of the project, starting from its package.json, through every nesting level.
  * Only packages reachable from the project are returned, one record per installed name@version.
- * @param {string} rootDir - Project root (folder with package.json and node_modules).
+ * Yarn Plug'n'Play installs have no node_modules: pass resolveDir and describeDir built on the PnP API (see
+ * createPnpResolver in generateLicenseInfo.mjs).
+ * @param {string} rootDir - Project root (folder with package.json).
+ * @param {Object} [options] - Options.
+ * @param {Function} [options.resolveDir] - (fromDir, name, rootDir) => package folder or null; defaults to the node_modules lookup.
+ * @param {Function} [options.describeDir] - (dir, rootDir) => how the folder is written in "paths"; defaults to the path relative to the project root.
  * @return {{ rootPackage: Object, packages: Object[], missing: string[] }} Collected packages and required dependencies that are not installed.
  */
-const collectPackages = rootDir => {
+const collectPackages = (rootDir, { resolveDir = resolvePackageDir, describeDir = (dir, root) => path.relative(root, dir) } = {}) => {
   const root = fs.realpathSync(rootDir);
   const rootPackage = readJson(path.join(root, 'package.json'));
 
@@ -161,7 +166,7 @@ const collectPackages = rootDir => {
    * @return {void}
    */
   const link = (edge, fromDir, parentId, scope, depth) => {
-    const dir = resolvePackageDir(fromDir, edge.name, root);
+    const dir = resolveDir(fromDir, edge.name, root);
     const record = dir ? getRecord(dir) : null;
 
     if (!record) {
@@ -189,7 +194,7 @@ const collectPackages = rootDir => {
 
   for (const edge of getDeclaredDependencies(rootPackage, ROOT_DEPENDENCY_FIELDS)) {
     const scope = edge.field === 'devDependencies' ? 'devDependencies' : 'dependencies';
-    const dir = resolvePackageDir(root, edge.name, root);
+    const dir = resolveDir(root, edge.name, root);
     const record = dir ? getRecord(dir) : null;
 
     if (record) {
@@ -217,9 +222,12 @@ const collectPackages = rootDir => {
   const packages = [...records.values()].map(record => {
     const scopes = new Set([...record.scopes].map(visitKey => visitKey.split('\u0000')[1]));
 
+    const absoluteDirs = [...record.dirs].sort();
+
     return {
       ...record,
-      dirs: [...record.dirs].map(dir => path.relative(root, dir)).sort(),
+      absoluteDirs,
+      dirs: [...new Set(absoluteDirs.map(dir => describeDir(dir, root)))].sort(),
       dependencyType: scopes.has('dependencies') ? 'dependencies' : 'devDependencies',
       requiredBy: Object.fromEntries(
         [...record.requiredBy.entries()]

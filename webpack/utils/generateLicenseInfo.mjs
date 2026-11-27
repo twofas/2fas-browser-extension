@@ -18,6 +18,7 @@
 //
 
 import fs from 'node:fs';
+import { createRequire } from 'node:module';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import buildFontEntries from './licenseInfo/buildFontEntries.mjs';
@@ -47,9 +48,51 @@ const parseArgs = args => {
 };
 
 /**
+ * Builds the package lookup for a Yarn Plug'n'Play install (no node_modules). Folders stay unqualified (virtual
+ * paths included), so peer dependencies resolve from the package that receives them; "paths" show the Yarn
+ * locator instead of the zip path in the cache, which differs between machines.
+ * @param {Object} pnp - The pnpapi module.
+ * @return {{ resolveDir: Function, describeDir: Function }} Options for collectPackages.
+ */
+export const createPnpResolver = pnp => {
+  return {
+    resolveDir: (fromDir, name) => {
+      try {
+        // Through package.json: a bare name that is also a Node builtin (punycode) resolves to null.
+        const manifest = pnp.resolveToUnqualified(`${name}/package.json`, `${fromDir}${path.sep}`);
+
+        return manifest && fs.existsSync(manifest) ? path.dirname(manifest) : null;
+      } catch {
+        // Optional dependencies of other platforms are not installed.
+        return null;
+      }
+    },
+    describeDir: (dir, rootDir) => {
+      const locator = pnp.findPackageLocator(`${dir}${path.sep}`);
+
+      // A virtual reference ("virtual:<hash>#npm:1.0.0") ends with the real one.
+      return locator ? `${locator.name}@${locator.reference.replace(/^virtual:[^#]*#/, '')}` : path.relative(rootDir, dir);
+    }
+  };
+};
+
+/**
+ * Loads the Plug'n'Play API when the script runs under Yarn PnP (`yarn node` or a package.json script).
+ * @param {string} rootDir - Project root.
+ * @return {Object|null} The pnpapi module or null outside PnP.
+ */
+const loadPnpApi = rootDir => {
+  try {
+    return createRequire(path.join(rootDir, 'package.json'))('pnpapi');
+  } catch {
+    return null;
+  }
+};
+
+/**
  * Generates the open source license files (JSON and/or HTML) of the project, overwriting the previous ones.
  * Packages whose installed version is the same as in the previous JSON reuse its network data (remote version,
- * license files from GitHub); everything read from node_modules and yarn.lock is always read again.
+ * license files from GitHub); everything read from the installed packages and yarn.lock is always read again.
  * The fonts from licenseInfo/fonts.mjs follow the npm packages.
  * @param {Object} options - Options.
  * @param {string} options.rootDir - Project root.
@@ -59,14 +102,15 @@ const parseArgs = args => {
  * @param {boolean} [options.refresh=false] - Ignores the previous JSON and fetches the network data of every package again.
  * @param {Function} [options.fetchFn] - fetch implementation for the npm registry and GitHub.
  * @param {Object[]} [options.fonts] - Font list (defaults to licenseInfo/fonts.mjs).
+ * @param {Object} [options.resolver] - Package lookup for collectPackages (see createPnpResolver); defaults to node_modules.
  * @return {Promise<{ entries: Object[], files: string[], missing: string[], reused: { remoteVersions: number, licenseFiles: number } }>} Generated entries, written files and reuse counts.
  */
-export const generateLicenseInfo = async ({ rootDir, format = 'all', outDir = rootDir, offline = false, refresh = false, fetchFn, fonts }) => {
+export const generateLicenseInfo = async ({ rootDir, format = 'all', outDir = rootDir, offline = false, refresh = false, fetchFn, fonts, resolver }) => {
   if (!['json', 'html', 'all'].includes(format)) {
     throw new Error(`Unknown format "${format}" (expected json, html or all)`);
   }
 
-  const { rootPackage, packages, missing } = collectPackages(rootDir);
+  const { rootPackage, packages, missing } = collectPackages(rootDir, resolver);
   const lockPath = path.join(rootDir, 'yarn.lock');
   const lock = fs.existsSync(lockPath) ? parseYarnLock(fs.readFileSync(lockPath, 'utf8')) : new Map();
   const previous = refresh ? new Map() : readPreviousEntries(path.join(outDir, OUTPUT_FILES.json));
@@ -113,18 +157,25 @@ export const generateLicenseInfo = async ({ rootDir, format = 'all', outDir = ro
 };
 
 /**
- * CLI entry: `node webpack/utils/generateLicenseInfo.mjs [format=json|html|all] [out=<dir>] [offline] [refresh]`.
+ * CLI entry: `yarn node webpack/utils/generateLicenseInfo.mjs [format=json|html|all] [out=<dir>] [offline] [refresh]`.
  * @return {Promise<void>}
  */
 const main = async () => {
   const args = parseArgs(process.argv.slice(2));
   const rootDir = process.cwd();
+  const pnp = loadPnpApi(rootDir);
+
+  if (!pnp && !fs.existsSync(path.join(rootDir, 'node_modules'))) {
+    throw new Error('No node_modules and no Plug\'n\'Play API: run it with `yarn generate-license-info` (or `yarn node`).');
+  }
+
   const { entries, files, missing, reused } = await generateLicenseInfo({
     rootDir,
     format: args.format || 'all',
     outDir: args.out ? path.resolve(rootDir, args.out) : rootDir,
     offline: args.offline === 'true',
-    refresh: args.refresh === 'true'
+    refresh: args.refresh === 'true',
+    resolver: pnp ? createPnpResolver(pnp) : undefined
   });
 
   const withoutRemote = entries.filter(entry => entry.remoteVersion === 'n/a').length;

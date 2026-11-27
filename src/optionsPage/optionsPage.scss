@@ -41,7 +41,7 @@
 
 @use "styles/integrityError";
 
-@import url('/node_modules/slim-select/dist/slimselect.css');
+@import url('slim-select/styles');
 
 .twofas-options-page {
   background-color: v.$bg;

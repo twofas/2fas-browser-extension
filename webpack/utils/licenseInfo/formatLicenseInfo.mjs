@@ -70,9 +70,11 @@ export const buildEntry = (record, { rootDir, remoteVersions, lock }) => {
   const licenseType = getLicenseType(pkg);
   const repository = getUrl(pkg.repository);
   const homepage = typeof pkg.homepage === 'string' ? pkg.homepage : '';
-  const aliases = record.dirs.map(dir => path.basename(path.dirname(dir)).startsWith('@') ? `${path.basename(path.dirname(dir))}/${path.basename(dir)}` : path.basename(dir));
+  // collectPackages gives the real folders in absoluteDirs; "dirs" may be PnP locators, not paths.
+  const packageDirs = record.absoluteDirs || record.dirs.map(dir => path.join(rootDir, dir));
+  const aliases = packageDirs.map(dir => path.basename(path.dirname(dir)).startsWith('@') ? `${path.basename(path.dirname(dir))}/${path.basename(dir)}` : path.basename(dir));
   const lockData = [record.name, ...aliases].map(name => lock.get(`${name}@${record.version}`)).find(Boolean) || {};
-  const packageDir = path.join(rootDir, record.dirs[0]);
+  const packageDir = packageDirs[0];
   const packageLicenseFiles = readLicenseFiles(packageDir, licenseType);
   const hasPackageLicenseFiles = Object.keys(packageLicenseFiles).length > 0;
   const licenseFiles = hasPackageLicenseFiles ? packageLicenseFiles : readReadmeLicenseSection(packageDir);
