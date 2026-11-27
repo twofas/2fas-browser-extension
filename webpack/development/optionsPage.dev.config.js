@@ -37,7 +37,9 @@ const optionsPageDevConfig = {
   entry: {
     optionsPage: './src/optionsPage/optionsPage.js',
     optionsPageStyles: './src/optionsPage/optionsPage.scss',
-    contentPageStyles: './src/content/styles/content_script.scss'
+    contentPageStyles: './src/content/styles/content_script.scss',
+    licensesPage: './src/licensesPage/licensesPage.js',
+    licensesPageStyles: './src/licensesPage/licensesPage.scss'
   },
   output: {
     environment: { globalThis: true },
@@ -140,6 +142,18 @@ const optionsPageDevConfig = {
       preload: '**/*.*',
       prefetch: '**/*.*',
       template: config.extPlatform[process.env.EXT_PLATFORM.toLowerCase()].optionsPageTemplate
+    }),
+    new HtmlWebpackPlugin({
+      chunks: ['licensesPage', 'licensesPageStyles'],
+      title: '2FAS Browser Extension | Open source licenses',
+      path: './public/optionsPage',
+      filename: 'licensesPage.html',
+      inject: true,
+      hash: false,
+      minify: config.HTMLminify,
+      cache: true,
+      showErrors: true,
+      template: './src/licensesPage/licensesPage.html'
     }),
     new StyleLintPlugin({
       configFile: config.SCSSLintConfigFile,

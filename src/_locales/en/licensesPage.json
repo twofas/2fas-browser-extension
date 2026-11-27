@@ -1,0 +1,230 @@
+{
+  "licensesPageTitle": {
+    "message": "Open source licenses",
+    "description": "Page title of the open source licenses page"
+  },
+  "licensesPageDescription": {
+    "message": "Open source libraries, tools and fonts used to build 2FAS Browser Extension VERSION, with their full license texts.",
+    "description": "Description under the title of the open source licenses page; VERSION is the extension version"
+  },
+  "licensesSummaryLabel": {
+    "message": "Summary",
+    "description": "Accessible label of the summary tiles on the licenses page"
+  },
+  "licensesSummaryTotal": {
+    "message": "All entries",
+    "description": "Summary tile: number of all entries; clicking it shows all entries"
+  },
+  "licensesSummaryExtension": {
+    "message": "In the extension",
+    "description": "Summary tile: libraries included in the extension"
+  },
+  "licensesSummaryDevelopment": {
+    "message": "Development tools",
+    "description": "Summary tile: development tools used only to build and test the extension"
+  },
+  "licensesSummaryFonts": {
+    "message": "Fonts",
+    "description": "Summary tile: fonts"
+  },
+  "licensesSearchPlaceholder": {
+    "message": "Search by name, author, license…",
+    "description": "Placeholder of the search box on the licenses page"
+  },
+  "licensesShowing": {
+    "message": "Showing COUNT of TOTAL",
+    "description": "Number of shown entries; COUNT and TOTAL are numbers"
+  },
+  "licensesClearFilters": {
+    "message": "Clear filters",
+    "description": "Button that clears the search and filters on the licenses page"
+  },
+  "licensesNoResults": {
+    "message": "No entries match the search and filters.",
+    "description": "Shown when no entry matches the search and filters"
+  },
+  "licensesNoLicenseText": {
+    "message": "This package ships no license text. Its license is given above.",
+    "description": "Shown in an entry that has no license text"
+  },
+  "licensesYes": {
+    "message": "Yes",
+    "description": "Yes value in the licenses page details"
+  },
+  "licensesNo": {
+    "message": "No",
+    "description": "No value in the licenses page details"
+  },
+  "licensesGroupExtension": {
+    "message": "Extension",
+    "description": "Badge of an entry included in the extension"
+  },
+  "licensesGroupDevelopment": {
+    "message": "Development",
+    "description": "Badge of a development tool entry"
+  },
+  "licensesGroupFonts": {
+    "message": "Font",
+    "description": "Badge of a font entry"
+  },
+  "licensesGroupOther": {
+    "message": "Other",
+    "description": "Badge of an entry of another kind"
+  },
+  "licensesFieldInstalledVersion": {
+    "message": "Installed version",
+    "description": "Licenses page field label"
+  },
+  "licensesFieldDefinedVersion": {
+    "message": "Requested version",
+    "description": "Licenses page field label: version range requested by the project or the parent packages"
+  },
+  "licensesFieldRemoteVersion": {
+    "message": "Latest version",
+    "description": "Licenses page field label: latest published version"
+  },
+  "licensesFieldLicenseType": {
+    "message": "License",
+    "description": "Licenses page field label"
+  },
+  "licensesFieldAuthor": {
+    "message": "Author",
+    "description": "Licenses page field label"
+  },
+  "licensesFieldDescription": {
+    "message": "Description",
+    "description": "Licenses page field label"
+  },
+  "licensesFieldHomepage": {
+    "message": "Homepage",
+    "description": "Licenses page field label"
+  },
+  "licensesFieldRepository": {
+    "message": "Repository",
+    "description": "Licenses page field label"
+  },
+  "licensesFieldLink": {
+    "message": "Link",
+    "description": "Licenses page field label"
+  },
+  "licensesFieldBugs": {
+    "message": "Issues",
+    "description": "Licenses page field label: where to report issues"
+  },
+  "licensesFieldFunding": {
+    "message": "Funding",
+    "description": "Licenses page field label"
+  },
+  "licensesFieldContributors": {
+    "message": "Contributors",
+    "description": "Licenses page field label"
+  },
+  "licensesFieldMaintainers": {
+    "message": "Maintainers",
+    "description": "Licenses page field label"
+  },
+  "licensesFieldKeywords": {
+    "message": "Keywords",
+    "description": "Licenses page field label"
+  },
+  "licensesFieldDependencyType": {
+    "message": "Type",
+    "description": "Licenses page field label"
+  },
+  "licensesFieldDirect": {
+    "message": "Direct dependency",
+    "description": "Licenses page field label: whether the project depends on the package directly"
+  },
+  "licensesFieldDepth": {
+    "message": "Dependency depth",
+    "description": "Licenses page field label: nesting level in the dependency tree"
+  },
+  "licensesFieldRequiredBy": {
+    "message": "Required by",
+    "description": "Licenses page field label"
+  },
+  "licensesFieldDependencies": {
+    "message": "Dependencies",
+    "description": "Licenses page field label"
+  },
+  "licensesFieldOptionalDependencies": {
+    "message": "Optional dependencies",
+    "description": "Licenses page field label"
+  },
+  "licensesFieldPeerDependencies": {
+    "message": "Peer dependencies",
+    "description": "Licenses page field label"
+  },
+  "licensesFieldEngines": {
+    "message": "Engines",
+    "description": "Licenses page field label: supported runtimes"
+  },
+  "licensesFieldDeprecated": {
+    "message": "Deprecated",
+    "description": "Licenses page field label"
+  },
+  "licensesFieldCopyright": {
+    "message": "Copyright",
+    "description": "Licenses page field label"
+  },
+  "licensesFieldDesigner": {
+    "message": "Designer",
+    "description": "Licenses page field label: font designer"
+  },
+  "licensesFieldDesignerUrl": {
+    "message": "Designer website",
+    "description": "Licenses page field label: font designer website"
+  },
+  "licensesFieldManufacturer": {
+    "message": "Manufacturer",
+    "description": "Licenses page field label: font manufacturer"
+  },
+  "licensesFieldLicenseDescription": {
+    "message": "License description",
+    "description": "Licenses page field label"
+  },
+  "licensesFieldLicenseUrl": {
+    "message": "License URL",
+    "description": "Licenses page field label"
+  },
+  "licensesFieldStyles": {
+    "message": "Styles",
+    "description": "Licenses page field label: font styles"
+  },
+  "licensesFieldAxes": {
+    "message": "Variation axes",
+    "description": "Licenses page field label: variable font axes"
+  },
+  "licensesFieldGlyphs": {
+    "message": "Glyphs",
+    "description": "Licenses page field label: number of font glyphs"
+  },
+  "licensesFieldSource": {
+    "message": "Source",
+    "description": "Licenses page field label: where the file comes from"
+  },
+  "licensesFieldModifications": {
+    "message": "Modifications",
+    "description": "Licenses page field label: changes made to the original file"
+  },
+  "licensesFieldResolved": {
+    "message": "Resolved",
+    "description": "Licenses page field label: download URL of the package"
+  },
+  "licensesFieldIntegrity": {
+    "message": "Integrity",
+    "description": "Licenses page field label: package checksum"
+  },
+  "licensesFieldSha256": {
+    "message": "SHA-256",
+    "description": "Licenses page field label: file checksums"
+  },
+  "licensesFieldPaths": {
+    "message": "Paths",
+    "description": "Licenses page field label: file locations in the project"
+  },
+  "licensesFieldLicenseFilesSource": {
+    "message": "License text source",
+    "description": "Licenses page field label: where the license texts come from"
+  }
+}

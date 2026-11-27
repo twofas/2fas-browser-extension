@@ -29,7 +29,7 @@ const dirname = path.dirname(fileURLToPath(import.meta.url));
 export default defineConfig({
   test: {
     environment: 'node',
-    include: ['src/**/*.test.js'],
+    include: ['src/**/*.test.js', 'webpack/**/*.test.mjs'],
     setupFiles: [path.resolve(dirname, 'test/setup.js')],
     env: {
       EXT_PLATFORM: 'Chrome',

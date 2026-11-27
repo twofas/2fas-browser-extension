@@ -29,9 +29,9 @@
     "check-build-directory": "node webpack/utils/checkBuildDirectoryExists.js",
     "check-api-cors": "node webpack/utils/checkApiCors.js",
     "generate-locales": "node webpack/utils/generateLocales.js",
-    "generate-license-info-html": "npx -y license-report --output=html >> open-source-licenses.html",
-    "generate-license-info-json": "npx -y license-report --output=json >> open-source-licenses.json",
-    "generate-license-info": "yon generate-license-info-html && yon generate-license-info-json",
+    "generate-license-info-html": "node webpack/utils/generateLicenseInfo.mjs format=html",
+    "generate-license-info-json": "node webpack/utils/generateLicenseInfo.mjs format=json",
+    "generate-license-info": "node webpack/utils/generateLicenseInfo.mjs format=all",
     "copy-build": "node webpack/utils/copyBuild.js",
     "zip-build": "cd ./public/ && npx -y cross-var npx -y bestzip ../build/2fas-auth-browser-extension-$npm_package_version-$PLATFORM-$MODE.zip * && cd .."
   },
