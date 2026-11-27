@@ -90,6 +90,34 @@ describe('clock offset tracking', () => {
     expect(await getClockOffsetMs()).toBe(0);
   });
 
+  it('ignores a Date that took too long to arrive (the machine slept with the answer in flight)', async () => {
+    const sentAt = Date.now();
+
+    // Stamped by the server right away, handed to the caller 9m52s later.
+    vi.setSystemTime(new Date('2026-09-14T14:20:05Z'));
+
+    await expect(noteServerDate('Mon, 14 Sep 2026 14:10:13 GMT', { sentAt })).resolves.toBeNull();
+    expect(await getClockOffsetMs()).toBe(0);
+    expect((await loadFromSessionStorage(CLOCK_OBSERVED_KEY))[CLOCK_OBSERVED_KEY]).toBeUndefined();
+  });
+
+  it('ignores a Date when the local clock stepped back while the request was out', async () => {
+    const sentAt = Date.now();
+
+    vi.setSystemTime(new Date('2026-09-14T14:00:13Z'));
+
+    await expect(noteServerDate('Mon, 14 Sep 2026 14:10:13 GMT', { sentAt })).resolves.toBeNull();
+    expect(await getClockOffsetMs()).toBe(0);
+  });
+
+  it('takes a Date that arrived within the request timeout', async () => {
+    const sentAt = Date.now();
+
+    vi.setSystemTime(new Date('2026-09-14T14:10:28Z'));
+
+    await expect(noteServerDate(SERVER_DATE, { sentAt })).resolves.toBe(788000);
+  });
+
   it('reports no offset for a missing or unparseable Date header', async () => {
     await expect(noteServerDate(null)).resolves.toBeNull();
     await expect(noteServerDate('not a date')).resolves.toBeNull();
@@ -143,11 +171,52 @@ describe('server clock priming (GET /health before the first signature of a sess
     expect(typeof (await loadFromSessionStorage(CLOCK_OBSERVED_KEY))[CLOCK_OBSERVED_KEY]).toBe('number');
   });
 
-  it('never asks once any response of the session carried a Date', async () => {
+  it('does not ask while the last observed Date is fresh', async () => {
     await noteServerDate('Mon, 14 Sep 2026 14:10:14 GMT');
 
     expect(await getClockOffsetMs({ prime: true })).toBe(0);
     expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it('every observed Date keeps the observation fresh', async () => {
+    await noteServerDate('Mon, 14 Sep 2026 14:10:14 GMT');
+    vi.setSystemTime(new Date('2026-09-14T14:14:13Z'));
+    await noteServerDate('Mon, 14 Sep 2026 14:14:14 GMT');
+    vi.setSystemTime(new Date('2026-09-14T14:18:13Z'));
+
+    await getClockOffsetMs({ prime: true });
+
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it('asks again once the last observation is older than 5 min: a clock corrected since then gets no stale offset', async () => {
+    await noteServerDate(SERVER_DATE);
+
+    // The OS fixed the clock while the extension was idle; the stored +13 min
+    // would put the next signature 13 min into the future.
+    vi.setSystemTime(new Date('2026-09-14T14:40:00Z'));
+    fetchMock.mockResolvedValue(new Response('{}', { status: 200, headers: { Date: 'Mon, 14 Sep 2026 14:40:00 GMT' } }));
+
+    expect(await getClockOffsetMs({ prime: true })).toBe(0);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it('asks again when the last observation lies in the future (the clock stepped back)', async () => {
+    await noteServerDate('Mon, 14 Sep 2026 14:10:14 GMT');
+
+    vi.setSystemTime(new Date('2026-09-14T13:56:50Z'));
+    fetchMock.mockResolvedValue(new Response('{}', { status: 200, headers: { Date: SERVER_DATE } }));
+
+    expect(await getClockOffsetMs({ prime: true })).toBe(1606000);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps the stored offset when the repeated /health cannot be reached', async () => {
+    await noteServerDate(SERVER_DATE);
+    vi.setSystemTime(new Date('2026-09-14T14:20:13Z'));
+    fetchMock.mockRejectedValue(new TypeError('Failed to fetch'));
+
+    expect(await getClockOffsetMs({ prime: true })).toBe(803000);
   });
 
   it('without priming it never touches the network', async () => {
@@ -175,10 +244,21 @@ describe('server clock priming (GET /health before the first signature of a sess
     expect((await loadFromSessionStorage(CLOCK_OBSERVED_KEY))[CLOCK_OBSERVED_KEY]).toBeUndefined();
   });
 
-  it('a non-2xx /health still tells the time', async () => {
+  it('a /health answer that is not 2xx teaches nothing: its Date may be a proxy\'s', async () => {
     fetchMock.mockResolvedValue(new Response('', { status: 503, headers: { Date: SERVER_DATE } }));
 
-    expect(await getClockOffsetMs({ prime: true })).toBe(803000);
+    expect(await getClockOffsetMs({ prime: true })).toBe(0);
+    expect((await loadFromSessionStorage(CLOCK_OBSERVED_KEY))[CLOCK_OBSERVED_KEY]).toBeUndefined();
+  });
+
+  it('a /health answer that arrived late teaches nothing', async () => {
+    fetchMock.mockImplementation(async () => {
+      vi.setSystemTime(new Date('2026-09-14T14:20:05Z'));
+
+      return new Response('{}', { status: 200, headers: { Date: 'Mon, 14 Sep 2026 14:10:13 GMT' } });
+    });
+
+    expect(await getClockOffsetMs({ prime: true })).toBe(0);
   });
 
   it('two signatures racing at session start share one /health and both get the offset', async () => {

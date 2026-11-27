@@ -70,9 +70,10 @@ class SDK {
    *
    * @param {Response} res - The raw fetch response.
    * @param {?string} [signedTimestamp] - The signature timestamp the request carried (absent when unsigned).
+   * @param {number} [sentAt] - When (local ms) the request went out.
    * @returns {Response} The same response, untouched.
    */
-  trackAuth = (res, signedTimestamp) => {
+  trackAuth = (res, signedTimestamp, sentAt) => {
     try {
       // Content scripts must never mutate the shared signing state: their
       // storeLog fallback goes unsigned by design, and counting its 401s here
@@ -84,7 +85,11 @@ class SDK {
 
       const serverDate = res?.headers?.get?.('date');
 
-      noteServerDate(serverDate).catch(() => {});
+      // Only a 2xx is the backend's own clock: an error page may come from a
+      // proxy in between. A skew 401 is learned from in signedFetch.
+      if (res?.ok) {
+        noteServerDate(serverDate, { sentAt }).catch(() => {});
+      }
 
       // A clock-skew rejection says nothing about the registration (the backend
       // checks the timestamp before the signature) — counting it would turn a
@@ -178,6 +183,7 @@ class SDK {
   async signedFetch (method, url, body = '', { timeoutMs, skipLog = false, track = true } = {}) {
     const send = async clockOffsetMs => {
       const signature = await getSigningHeaders(method, url, body, { skipLog, clockOffsetMs });
+      const sentAt = Date.now();
       const res = await this.fetchWithTimeout(url, {
         headers: {
           Accept: 'application/json',
@@ -188,16 +194,18 @@ class SDK {
         ...(body ? { body } : {})
       }, timeoutMs);
 
-      return { res, signedTimestamp: signature[HEADER_SIGNATURE_TIMESTAMP] };
+      return { res, signedTimestamp: signature[HEADER_SIGNATURE_TIMESTAMP], sentAt };
     };
 
-    let { res, signedTimestamp } = await send();
+    let { res, signedTimestamp, sentAt } = await send();
     const serverDate = res?.headers?.get?.('date');
 
     if (res?.status === 401 && isClockSkewRejection(signedTimestamp, serverDate)) {
-      const offsetMs = await noteServerDate(serverDate);
+      // A rejection that arrived late is no clock sample (null): the re-sign
+      // then asks /health itself, the observation being stale by now.
+      const offsetMs = await noteServerDate(serverDate, { sentAt });
 
-      ({ res, signedTimestamp } = await send(offsetMs));
+      ({ res, signedTimestamp, sentAt } = await send(offsetMs));
     }
 
     if (signedTimestamp && res) {
@@ -208,7 +216,7 @@ class SDK {
       }
     }
 
-    return track ? this.trackAuth(res, signedTimestamp) : res;
+    return track ? this.trackAuth(res, signedTimestamp, sentAt) : res;
   }
 
   /**
