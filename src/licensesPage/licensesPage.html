@@ -1,0 +1,46 @@
+<!--
+
+  This file is part of the 2FAS Browser Extension (https://github.com/twofas/2fas-browser-extension)
+  Copyright © 2026 Two Factor Authentication Service, Inc.
+  Contributed by Grzegorz Zając. All rights reserved.
+
+  This program is free software: you can redistribute it and/or modify
+  it under the terms of the GNU General Public License as published by
+  the Free Software Foundation, either version 3 of the License, or
+  any later version.
+
+  This program is distributed in the hope that it will be useful,
+  but WITHOUT ANY WARRANTY; without even the implied warranty of
+  MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+  GNU General Public License for more details.
+
+  You should have received a copy of the GNU General Public License
+  along with this program. If not, see <https://www.gnu.org/licenses/>
+
+-->
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, user-scalable=yes, initial-scale=1.0, maximum-scale=5.0, minimum-scale=1.0">
+  <meta http-equiv="X-UA-Compatible" content="ie=edge">
+
+  <title data-i18n="licensesPageTitle">Open source licenses</title>
+</head>
+<body>
+  <div class="twofas-licenses">
+    <header class="twofas-licenses-header">
+      <div class="twofas-licenses-header-logo">
+        <img data-i18n="2fasLogo" src="<%=require('../images/logo.svg')%>" alt="2FAS" class="twofas-licenses-header-logo-light">
+        <img data-i18n="2fasLogo" src="<%=require('../images/logo-dark.svg')%>" alt="2FAS" class="twofas-licenses-header-logo-dark">
+      </div>
+      <div class="twofas-licenses-header-text">
+        <h1 data-i18n="licensesPageTitle">Open source licenses</h1>
+        <p class="js-twofas-licenses-description"></p>
+      </div>
+    </header>
+
+    <main class="twofas-licenses-main js-twofas-licenses-main"></main>
+  </div>
+</body>
+</html>

@@ -198,5 +198,9 @@
   "apiBlockedRefresh": {
     "message": "Refresh",
     "description": ""
+  },
+  "optionsLicensesLink": {
+    "message": "Open source licenses",
+    "description": "Options page link that opens the open source licenses page"
   }
 }

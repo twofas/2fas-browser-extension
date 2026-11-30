@@ -27,11 +27,23 @@ import { loadFromSessionStorage, saveToSessionStorage } from '@sessionStorage/in
 // stale offsets never outlive a restart.
 const CLOCK_OFFSET_KEY = 'signingClockOffsetMs';
 
-// When (local ms) a server Date was first seen this session. Before the first
-// signature of a session nothing has been observed, so the clock is primed
-// with one GET /health — its Date header is the server time — instead of
-// sending a possibly skewed signature the backend would reject and log.
+// When (local ms) a server Date was last observed. An offset is server time
+// minus the LOCAL clock, so it only holds until the local clock steps (NTP, a
+// manual change, a resumed VM) — and a browser session lasts for weeks. With
+// no observation, or one older than OBSERVATION_MAX_AGE_MS, the clock is
+// primed with one GET /health — its Date header is the server time — instead
+// of sending a possibly skewed signature the backend would reject and log.
 const CLOCK_OBSERVED_KEY = 'signingClockObservedAt';
+const OBSERVATION_MAX_AGE_MS = 5 * 60 * 1000;
+
+/**
+ * A Date header tells the server clock only when it is read right after the
+ * server stamped it. A response that reached the caller later than this (the
+ * machine slept with it in flight — abort timers stand still too) would teach
+ * an offset wrong by the whole delay. Every request here times out within
+ * 15 s, and an error that small stays under APPLY_THRESHOLD_MS.
+ */
+const SAMPLE_MAX_ELAPSED_MS = 15000;
 
 // When (local ms) /health was last asked; a failed priming is not repeated
 // within PRIME_RETRY_MS. Session storage, so a service-worker restart does
@@ -43,7 +55,7 @@ const PRIME_TIMEOUT_MS = 5000;
 /** Offsets smaller than this are noise (network latency), not clock skew. */
 const APPLY_THRESHOLD_MS = 30000;
 
-/** Persist only meaningful changes to avoid a storage write per API response. */
+/** Smaller changes of the offset are latency jitter and keep the stored value. */
 const STORE_DELTA_MS = 5000;
 
 /** The backend's signature-timestamp window (2fas-server `defaultMaxClockSkew`). */
@@ -57,6 +69,23 @@ const SERVER_MAX_CLOCK_SKEW_MS = 5 * 60 * 1000;
 const DATE_HEADER_SLACK_MS = 2000;
 
 /**
+ * Whether the last observed server Date still vouches for the stored offset.
+ * An observation in the future means the local clock stepped back since.
+ *
+ * @param {*} observedAt - The stored observation time (local ms).
+ * @returns {boolean}
+ */
+const isFreshObservation = observedAt => {
+  if (typeof observedAt !== 'number') {
+    return false;
+  }
+
+  const age = Date.now() - observedAt;
+
+  return age >= 0 && age <= OBSERVATION_MAX_AGE_MS;
+};
+
+/**
  * One priming attempt (see primeServerClock).
  *
  * @async
@@ -66,7 +95,7 @@ const primeServerClockOnce = async () => {
   try {
     const stored = await loadFromSessionStorage([CLOCK_OBSERVED_KEY, PRIME_ATTEMPTED_KEY]);
 
-    if (typeof stored?.[CLOCK_OBSERVED_KEY] === 'number') {
+    if (isFreshObservation(stored?.[CLOCK_OBSERVED_KEY])) {
       return null;
     }
 
@@ -87,14 +116,20 @@ const primeServerClockOnce = async () => {
   const timer = setTimeout(() => controller.abort(), PRIME_TIMEOUT_MS);
 
   try {
-    // Any status will do: the Date header is what matters, and /health is
-    // public, side-effect free and answered before every other middleware.
+    // /health is public, side-effect free and answered before every other
+    // middleware. Only its 2xx counts: an error page comes from whatever stands
+    // in between (a proxy, a captive portal) and carries that box's clock.
     // no-store: a cached answer (a proxy; the route sends no cache headers)
     // would carry a stale Date and teach an offset that puts every signature
     // in the past.
+    const sentAt = Date.now();
     const res = await fetch(`${process.env.API_URL}/health`, { method: 'GET', cache: 'no-store', signal: controller.signal });
 
-    return await noteServerDate(res?.headers?.get?.('date'));
+    if (!res?.ok) {
+      return null;
+    }
+
+    return await noteServerDate(res.headers?.get?.('date'), { sentAt });
   } catch (err) {
     // Offline, blocked, or timed out — the raw clock is used; a skewed one
     // still recovers through the re-sign after a 401.
@@ -111,8 +146,8 @@ const primeServerClockOnce = async () => {
 let primeInFlight = null;
 
 /**
- * Asks GET /health for the server time (its Date header) when no response of
- * this session carried one yet. Best effort: unreachable, no Date, or a
+ * Asks GET /health for the server time (its Date header) when no response
+ * carried one within OBSERVATION_MAX_AGE_MS. Best effort: unreachable, no Date, or a
  * storage failure leave the raw local clock, and a failed attempt is not
  * repeated within PRIME_RETRY_MS. Never throws.
  *
@@ -145,8 +180,9 @@ const isApplicable = offset => typeof offset === 'number' && Number.isFinite(off
  * @async
  * @param {Object} [options={}]
  * @param {boolean} [options.prime=false] - Ask /health first when no server
- *   Date was seen this session (the first signature of a session). The
- *   answer is used even when storage.session could not keep it.
+ *   Date was observed recently (the first signature of a session, or of a
+ *   burst after an idle stretch). The answer is used even when
+ *   storage.session could not keep it; without one the stored offset stays.
  * @returns {Promise<number>}
  */
 const getClockOffsetMs = async ({ prime = false } = {}) => {
@@ -172,12 +208,24 @@ const getClockOffsetMs = async ({ prime = false } = {}) => {
  *
  * @async
  * @param {?string} dateHeader - The raw Date response header value.
+ * @param {Object} [options={}]
+ * @param {number} [options.sentAt] - When (local ms) the request went out. A
+ *   response that took longer than SAMPLE_MAX_ELAPSED_MS, or during which the
+ *   local clock stepped back, is not a clock sample.
  * @returns {Promise<?number>} The observed offset (server minus local, ms) —
- *   returned even when it could not be persisted — or null without a usable header.
+ *   returned even when it could not be persisted — or null without a usable sample.
  */
-const noteServerDate = async dateHeader => {
+const noteServerDate = async (dateHeader, { sentAt } = {}) => {
   if (!dateHeader) {
     return null;
+  }
+
+  if (typeof sentAt === 'number') {
+    const elapsed = Date.now() - sentAt;
+
+    if (elapsed < 0 || elapsed > SAMPLE_MAX_ELAPSED_MS) {
+      return null;
+    }
   }
 
   const serverMs = Date.parse(dateHeader);
@@ -189,21 +237,15 @@ const noteServerDate = async dateHeader => {
   const offset = serverMs - Date.now();
 
   try {
-    const stored = await loadFromSessionStorage([CLOCK_OFFSET_KEY, CLOCK_OBSERVED_KEY]);
+    const stored = await loadFromSessionStorage(CLOCK_OFFSET_KEY);
     const previous = typeof stored?.[CLOCK_OFFSET_KEY] === 'number' ? stored[CLOCK_OFFSET_KEY] : 0;
-    const write = {};
+    const write = { [CLOCK_OBSERVED_KEY]: Date.now() };
 
     if (Math.abs(offset - previous) >= STORE_DELTA_MS) {
       write[CLOCK_OFFSET_KEY] = offset;
     }
 
-    if (typeof stored?.[CLOCK_OBSERVED_KEY] !== 'number') {
-      write[CLOCK_OBSERVED_KEY] = Date.now();
-    }
-
-    if (Object.keys(write).length > 0) {
-      await saveToSessionStorage(write);
-    }
+    await saveToSessionStorage(write);
   } catch (err) {
     // storage.session unavailable — later signing falls back to the raw local clock.
   }

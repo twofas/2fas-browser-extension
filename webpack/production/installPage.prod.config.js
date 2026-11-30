@@ -42,6 +42,7 @@ const installPageProdConfig = {
   mode: 'production',
   node: false,
   output: {
+    environment: { globalThis: true },
     path: path.join(__dirname, '../../public/installPage'),
     filename: '[name].bundle.js'
   },

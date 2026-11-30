@@ -1,5 +1,6 @@
 {
   "extends": "stylelint-config-recommended-scss",
+  "plugins": ["@stylistic/stylelint-plugin"],
   "rules": {
     "color-no-invalid-hex": true,
     "font-family-no-duplicate-names": true,
@@ -12,7 +13,7 @@
     "at-rule-no-unknown": null,
     "no-unknown-animations": null,
     "no-empty-source": null,
-    "declaration-block-single-line-max-declarations": 1,
+    "@stylistic/scss/declaration-block-single-line-max-declarations": 1,
     "color-hex-length": "short",
     "function-url-quotes": "always",
     "length-zero-no-unit": true,

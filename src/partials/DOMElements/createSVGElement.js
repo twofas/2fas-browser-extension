@@ -19,14 +19,25 @@
 
 /**
  * Creates an SVG element from an SVG string.
- * @param {string} data - The SVG markup string
- * @returns {Element} The first child element of the parsed SVG
+ * Parses the markup as XML (DOMParser, image/svg+xml) instead of assigning innerHTML,
+ * so no HTML parser runs on the string and no script-capable HTML element can be created.
+ * @param {string} data - The SVG markup string (root <svg> with the SVG xmlns)
+ * @returns {Element|null} The parsed SVG root adopted into the current document, or null when the markup is not valid SVG
  */
 const createSVGElement = data => {
-  const svg = document.createElement('svg');
-  svg.innerHTML = data.trim();
+  const parsed = new DOMParser().parseFromString(data.trim(), 'image/svg+xml');
+  const root = parsed.documentElement;
 
-  return svg.firstChild;
+  if (
+    !root ||
+    root.namespaceURI !== 'http://www.w3.org/2000/svg' ||
+    root.localName !== 'svg' ||
+    parsed.getElementsByTagName('parsererror').length > 0
+  ) {
+    return null;
+  }
+
+  return document.importNode(root, true);
 };
 
 export default createSVGElement;
