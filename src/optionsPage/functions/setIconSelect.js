@@ -47,7 +47,7 @@ const setIconSelect = async () => {
         selected: extIcon === 1
       },
       {
-        html: `<span><img src="${browser.runtime.getURL('images/icons/icon128_2.png')}" alt="Type1" /><span>Type 2</span></span>`,
+        html: `<span><img src="${browser.runtime.getURL('images/icons/icon128_2.png')}" alt="Type2" /><span>Type 2</span></span>`,
         text: 'Type 2',
         value: 2,
         selected: extIcon === 2

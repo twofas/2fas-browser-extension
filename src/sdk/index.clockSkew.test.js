@@ -254,3 +254,81 @@ describe('SDK — clock-skew 401 recovery when /health could not be reached', ()
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 });
+
+describe('SDK — a Date that does not tell the backend clock is not learned', () => {
+  const IN_SYNC_DATE = 'Mon, 14 Sep 2026 14:10:13 GMT';
+  const serverNow = () => response(200, '{}', { Date: new Date(Date.now()).toUTCString() });
+
+  it('ignores the Date of a non-2xx answer (a proxy error page with its own clock)', async () => {
+    await activateSigning();
+    routeFetch({
+      health: () => Promise.resolve(response(200, '{}', { Date: IN_SYNC_DATE })),
+      responses: [() => response(502, '', { Date: 'Mon, 14 Sep 2026 14:00:21 GMT' }), serverOk]
+    });
+
+    const sdk = new SDK();
+    await sdk.removePairedDevice('ext-id', 'd1').catch(() => {});
+    await settle();
+    await sdk.removePairedDevice('ext-id', 'd2').catch(() => {});
+
+    expect(sentTimestamp(signedCalls()[1])).toBe(SKEWED_TIMESTAMP);
+  });
+
+  it('ignores the Date of an answer that arrived late (the machine slept with it in flight)', async () => {
+    await activateSigning();
+    let signedRequests = 0;
+
+    fetchMock.mockImplementation(async url => {
+      if (isHealth(url)) {
+        return serverNow();
+      }
+
+      signedRequests += 1;
+
+      if (signedRequests === 1) {
+        const stamped = new Date(Date.now()).toUTCString();
+
+        vi.setSystemTime(new Date('2026-09-14T14:20:05Z'));
+
+        return response(200, '{}', { Date: stamped });
+      }
+
+      return serverNow();
+    });
+
+    const sdk = new SDK();
+    await sdk.removePairedDevice('ext-id', 'd1');
+    await settle();
+    await sdk.removePairedDevice('ext-id', 'd2');
+
+    expect(sentTimestamp(signedCalls()[1])).toBe('2026-09-14T14:20:05Z');
+  });
+
+  it('re-signs a skew rejection that arrived late with the clock /health tells, not with its Date', async () => {
+    await activateSigning();
+    let signedRequests = 0;
+
+    fetchMock.mockImplementation(async url => {
+      if (isHealth(url)) {
+        return serverNow();
+      }
+
+      signedRequests += 1;
+
+      if (signedRequests === 1) {
+        // The request left 9m52s after it was signed (frozen worker, sleep).
+        vi.setSystemTime(new Date('2026-09-14T14:20:05Z'));
+
+        return response(401, '', { Date: new Date(Date.now()).toUTCString() });
+      }
+
+      return serverNow();
+    });
+
+    await new SDK().removePairedDevice('ext-id', 'd1');
+
+    expect(signedCalls().length).toBe(2);
+    expect(sentTimestamp(signedCalls()[1])).toBe('2026-09-14T14:20:05Z');
+    expect(fetchMock.mock.calls.filter(call => isHealth(call[0])).length).toBe(2);
+  });
+});

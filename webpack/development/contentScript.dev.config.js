@@ -35,6 +35,7 @@ const contentScriptDevConfig = {
   name: 'contentScriptGlobal',
   entry: './src/content/content_script.js',
   output: {
+    environment: { globalThis: true },
     path: path.join(__dirname, '../../public/content'),
     filename: 'content_script.js'
   },

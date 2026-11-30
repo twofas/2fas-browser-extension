@@ -40,6 +40,7 @@ const installPageDevConfig = {
     contentPageStyles: './src/content/styles/content_script.scss'
   },
   output: {
+    environment: { globalThis: true },
     path: path.join(__dirname, '../../public/installPage'),
     filename: '[name].bundle.js'
   },

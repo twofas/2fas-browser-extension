@@ -793,6 +793,15 @@
       font-weight: 400;
       line-height: 1.5;
     }
+
+    a {
+      text-decoration: underline;
+
+      &:hover,
+      &:focus-visible {
+        color: v.$theme-color;
+      }
+    }
   }
 
   h2 {

@@ -33,6 +33,7 @@ const backgroundProdConfig = {
   mode: 'production',
   node: false,
   output: {
+    environment: { globalThis: true },
     path: path.join(__dirname, '../../public/background'),
     filename: 'background.js'
   },

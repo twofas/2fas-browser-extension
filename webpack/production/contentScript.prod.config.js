@@ -37,6 +37,7 @@ const contentScriptProdConfig = {
   mode: 'production',
   node: false,
   output: {
+    environment: { globalThis: true },
     path: path.join(__dirname, '../../public/content'),
     filename: 'content_script.js'
   },
