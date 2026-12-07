@@ -3,7 +3,7 @@
   "name": "__MSG_appName__",
   "short_name": "__MSG_appShortName__",
   "author": "Two Factor Authentication Service, Inc.",
-  "version": "1.9.4",
+  "version": "1.9.5",
   "browser_specific_settings": {
     "gecko": {
       "id": "admin@2fas.com",
