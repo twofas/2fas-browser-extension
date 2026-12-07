@@ -58,6 +58,48 @@ const isSingleCharInput = el => {
 };
 
 /**
+ * Checks whether an input is a one-time-code field with no length limit. Some
+ * segmented widgets (e.g. Ubiquiti) enforce one character per box in JavaScript
+ * and set no maxlength, so only a group of such fields denotes OTP boxes.
+ * @param {Element} el - Element to check
+ * @returns {boolean} True for an input with autocomplete one-time-code and no maxlength
+ */
+const isUnboundedOneTimeCodeInput = el => {
+  if (!el || el.nodeName?.toLowerCase() !== 'input' || el.hasAttribute('maxlength')) {
+    return false;
+  }
+
+  return (el.getAttribute('autocomplete') || '').toLowerCase().split(/\s+/).includes('one-time-code');
+};
+
+/**
+ * Checks whether the boxes form a plausible OTP group that contains the focused one.
+ * @param {HTMLInputElement[]} boxes - Candidate boxes
+ * @param {HTMLInputElement} focused - The focused input
+ * @returns {boolean} True for a plausible segmented group
+ */
+const isSegmentedGroup = (boxes, focused) =>
+  boxes.length >= MIN_SEGMENTED_BOXES &&
+  boxes.length <= MAX_SEGMENTED_BOXES &&
+  boxes.includes(focused);
+
+/**
+ * Collects the one-time-code boxes without maxlength around the focused one.
+ * Without the single-character limit the signal is weaker, so only direct
+ * siblings count (no ancestor walk).
+ * @param {HTMLInputElement} focused - The focused one-time-code input
+ * @returns {HTMLInputElement[]} Ordered boxes (in DOM order), or [] if no group
+ */
+const collectUnboundedGroup = focused => {
+  const boxes = Array.from(focused.parentNode?.children || [])
+    .filter(isUnboundedOneTimeCodeInput)
+    .filter(el => isDigitInput(el, { allowPassword: true }))
+    .filter(isVisible);
+
+  return isSegmentedGroup(boxes, focused) ? boxes : [];
+};
+
+/**
  * Collects an ordered group of single-character sibling inputs around the
  * focused box, walking up a few ancestors until a plausible group is found.
  * @param {HTMLInputElement} focused - The focused single-char input
@@ -72,11 +114,7 @@ const collectSegmentedGroup = focused => {
       .filter(el => isDigitInput(el, { allowPassword: true }))
       .filter(isVisible);
 
-    if (
-      boxes.length >= MIN_SEGMENTED_BOXES &&
-      boxes.length <= MAX_SEGMENTED_BOXES &&
-      boxes.includes(focused)
-    ) {
+    if (isSegmentedGroup(boxes, focused)) {
       return boxes;
     }
 
@@ -90,7 +128,8 @@ const collectSegmentedGroup = focused => {
  * Classifies the fill target around the focused element.
  *
  * Returns one of:
- *  - { mode: 'segmented', boxes: [...] } — N single-char OTP boxes (the "6 boxes" pattern)
+ *  - { mode: 'segmented', boxes: [...] } — N OTP boxes (the "6 boxes" pattern): single-char
+ *    inputs, or sibling one-time-code inputs without maxlength
  *  - { mode: 'contenteditable', boxes: [el] } — value-less editable target
  *  - { mode: 'single', boxes: [el] } — a single input/textarea
  *
@@ -108,6 +147,14 @@ const detectOtpInputs = focused => {
 
   if (isSingleCharInput(focused)) {
     const boxes = collectSegmentedGroup(focused);
+
+    if (boxes.length > 0) {
+      return { mode: 'segmented', boxes };
+    }
+  }
+
+  if (isUnboundedOneTimeCodeInput(focused)) {
+    const boxes = collectUnboundedGroup(focused);
 
     if (boxes.length > 0) {
       return { mode: 'segmented', boxes };
