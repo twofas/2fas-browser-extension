@@ -23,7 +23,7 @@ import getTabData from '@content/functions/getTabData.js';
 import { setPendingSubmit, resumePendingSubmit, clearPendingSubmit, consumeLoadCompleteSignal } from '@content/functions/pendingSubmit.js';
 import clearAfterInputToken from '@content/functions/clearAfterInputToken.js';
 import setNativeValue from '@content/functions/setNativeValue.js';
-import detectOtpInputs, { isContentEditableTarget } from '@content/functions/detectOtpInputs.js';
+import detectOtpInputs, { isContentEditableTarget, isSingleCharInput } from '@content/functions/detectOtpInputs.js';
 import { getDeepActiveElement } from '@content/functions/shadowDomUtils.js';
 
 // Base cadence between keystrokes — fast enough to feel instant, still slow
@@ -33,6 +33,8 @@ const KEYSTROKE_DELAY_MS = 40;
 // moves box-to-box between digits and the widget may need time to re-render.
 const SEGMENTED_ADVANCE_DELAY_MS = 150;
 const PASTE_SETTLE_MS = 120;
+// Lets a widget re-render before checking that its boxes are really empty.
+const CLEAR_SETTLE_MS = 40;
 
 /**
  * Checks whether an element is a native input/textarea (a valid keystroke target).
@@ -137,10 +139,65 @@ const clearField = element => {
 };
 
 /**
- * Clears every box of a detected group.
- * @param {{boxes: Element[]}} group - Detected target group
+ * Empties the boxes of a segmented group, last to first. Some widgets (e.g.
+ * Ubiquiti) ignore an emptied value and delete only on a Backspace keydown, so that
+ * goes first; the value is cleared directly only in a box that is still filled.
+ * Each box is finished before the previous one, because some widgets (Radix UI)
+ * shift the remaining digits left after every deletion.
+ * Others (react-otp-input) apply it to the box they consider active, so each box is
+ * focused first and the widget gets a moment to notice.
+ * @param {{boxes: Element[]}} group - Detected segmented group
+ * @returns {Promise<boolean>} True if every box ended up empty
  */
-const clearGroup = group => group.boxes.forEach(clearField);
+const clearSegmentedGroup = async group => {
+  const isFilled = box => getElementText(box) !== '';
+
+  if (!group.boxes.some(isFilled)) {
+    return true;
+  }
+
+  for (const box of [...group.boxes].reverse()) {
+    if (isFilled(box)) {
+      box.focus();
+      await wait(0);
+      box.dispatchEvent(new KeyboardEvent('keydown', {
+        bubbles: true,
+        cancelable: true,
+        code: 'Backspace',
+        key: 'Backspace',
+        keyCode: 8,
+        which: 8
+      }));
+      await wait(0);
+    }
+
+    if (isFilled(box)) {
+      clearField(box);
+      await wait(0);
+    }
+  }
+
+  await wait(CLEAR_SETTLE_MS);
+
+  return !group.boxes.some(isFilled);
+};
+
+/**
+ * Clears a detected group before a fill.
+ * @param {{mode: string, boxes: Element[]}} group - Detected target group
+ * @returns {Promise<boolean>} False if it is not safe to write into the group: boxes
+ *   without maxlength=1 still hold something. Such a widget may append the token to
+ *   it and submit wrong codes. Boxes with maxlength=1 are simply overwritten.
+ */
+const clearGroup = async group => {
+  if (group.mode === 'segmented') {
+    return await clearSegmentedGroup(group) || group.boxes.every(isSingleCharInput);
+  }
+
+  group.boxes.forEach(clearField);
+
+  return true;
+};
 
 /**
  * Dispatches keyboard + input events for a single digit and sets the element's
@@ -425,8 +482,11 @@ const inputToken = async (request, inputElement, siteURL) => {
 
   let filled = false;
 
+  // Digits already in the boxes would end up in front of a pasted token.
+  let writable = group.mode !== 'segmented' || await clearGroup(group);
+
   // R6: try paste first for managed widgets, then fall back to simulation.
-  if (shouldTryPaste(group)) {
+  if (writable && shouldTryPaste(group)) {
     try {
       filled = await tryPasteFill(group, token);
     } catch {
@@ -434,9 +494,11 @@ const inputToken = async (request, inputElement, siteURL) => {
     }
   }
 
-  if (!filled) {
-    clearGroup(group);
+  if (writable && !filled) {
+    writable = await clearGroup(group);
+  }
 
+  if (writable && !filled) {
     try {
       await simulateTyping(inputElement, group, token);
     } catch {

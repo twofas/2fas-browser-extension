@@ -83,3 +83,112 @@ describe('detectOtpInputs — one-time-code boxes without maxlength', () => {
     expect(detectOtpInputs(inputs[0]).mode).toBe('single');
   });
 });
+
+describe('detectOtpInputs — digit boxes without maxlength and one-time-code', () => {
+  const DIGIT_BOX = { class: 'item light', inputmode: 'numeric', pattern: '\\d*' };
+
+  it.each([6, 7, 8])('groups %i identical sibling boxes, whichever box is focused', count => {
+    const boxes = addInputs(count, DIGIT_BOX);
+
+    expect(detectOtpInputs(boxes[2])).toEqual({ mode: 'segmented', boxes });
+  });
+
+  it.each(['\\d', '\\d+', '\\d{1}', '[0-9]', '[0-9]*', '[0-9]{1}'])('accepts the digit pattern %s', pattern => {
+    const boxes = addInputs(6, { ...DIGIT_BOX, pattern });
+    expect(detectOtpInputs(boxes[0]).mode).toBe('segmented');
+  });
+
+  it('groups boxes that already hold one digit each', () => {
+    const boxes = addInputs(6, { ...DIGIT_BOX, value: '9' });
+    expect(detectOtpInputs(boxes[0]).mode).toBe('segmented');
+  });
+
+  // 4 boxes is the IPv4 address shape.
+  it.each([1, 4, 5, 9])('keeps %i box(es) as single', count => {
+    const inputs = addInputs(count, DIGIT_BOX);
+    expect(detectOtpInputs(inputs[0]).mode).toBe('single');
+  });
+
+  it.each([
+    ['a multi-digit pattern', { pattern: '[0-9]{3}' }],
+    ['a non-digit pattern', { pattern: '[a-z]*' }],
+    ['another inputmode', { inputmode: 'decimal' }],
+    ['a longer maxlength', { maxlength: '3' }],
+    ['multi-digit values', { value: '192' }]
+  ])('does not group inputs with %s', (_, attrs) => {
+    const inputs = addInputs(6, { ...DIGIT_BOX, ...attrs });
+    expect(detectOtpInputs(inputs[0]).mode).toBe('single');
+  });
+
+  it('does not group inputs with different classes', () => {
+    const inputs = Array.from({ length: 6 }, (_, i) => addInputs(1, { ...DIGIT_BOX, class: `field-${i}` })[0]);
+    expect(detectOtpInputs(inputs[0]).mode).toBe('single');
+  });
+
+  it('does not group fields that live in separate parents', () => {
+    const inputs = Array.from({ length: 6 }, () => {
+      const row = document.body.appendChild(document.createElement('div'));
+      return addInputs(1, DIGIT_BOX, row)[0];
+    });
+
+    expect(detectOtpInputs(inputs[0]).mode).toBe('single');
+  });
+});
+
+describe('detectOtpInputs — boxes numbered by their aria-label', () => {
+  const addLabelled = (labels, attrs = {}, parent = document.body) =>
+    labels.map(label => addInputs(1, { ...attrs, 'aria-label': label }, parent)[0]);
+
+  const numbered = (count, toLabel) => Array.from({ length: count }, (_, i) => toLabel(i + 1));
+
+  it.each([
+    ['react-otp-input', n => `Please enter OTP character ${n}`, { autocomplete: 'off', inputmode: 'text' }],
+    ['Ant Design', n => `Character ${n} of 6`, { size: '1' }],
+    ['Chakra UI / Ark UI', n => `pin code ${n} of 6`, { type: 'tel', autocomplete: 'off' }],
+    ['Nuxt UI', n => `pin input ${n} of 6`, { autocomplete: 'off' }],
+    ['Radix UI', n => `Character ${n} of 6`, { autocomplete: 'one-time-code', maxlength: '6' }]
+  ])('groups the boxes of %s, whichever box is focused', (_, toLabel, attrs) => {
+    const boxes = addLabelled(numbered(6, toLabel), attrs);
+
+    expect(detectOtpInputs(boxes[0])).toEqual({ mode: 'segmented', boxes });
+    expect(detectOtpInputs(boxes[4])).toEqual({ mode: 'segmented', boxes });
+  });
+
+  it('keeps the box that Radix UI gives a longer maxlength while the others have 1', () => {
+    const boxes = addLabelled(numbered(6, n => `Character ${n} of 6`), { maxlength: '1' });
+    boxes[2].setAttribute('maxlength', '6');
+
+    expect(detectOtpInputs(boxes[0])).toEqual({ mode: 'segmented', boxes });
+  });
+
+  it('groups boxes wrapped in their own elements', () => {
+    const boxes = numbered(6, n => `Character ${n} of 6`).map(label => {
+      const wrapper = document.body.appendChild(document.createElement('span'));
+      return addLabelled([label], {}, wrapper)[0];
+    });
+
+    expect(detectOtpInputs(boxes[0])).toEqual({ mode: 'segmented', boxes });
+  });
+
+  it.each([4, 5, 9])('keeps %i numbered boxes as single', count => {
+    const inputs = addLabelled(numbered(count, n => `OTP character ${n}`));
+    expect(detectOtpInputs(inputs[0]).mode).toBe('single');
+  });
+
+  it.each([
+    ['labels without a code word', numbered(6, n => `Player ${n}`)],
+    ['a code word inside another word', numbered(6, n => `Shipping ${n}`)],
+    ['a sequence that does not start at 1', numbered(6, n => `Digit ${n + 1}`)],
+    ['a gap in the sequence', [1, 2, 3, 5, 6, 7].map(n => `Digit ${n}`)],
+    ['different texts', numbered(6, n => `${n % 2 ? 'Promo' : 'Gift'} code ${n}`)],
+    ['no numbers', numbered(6, () => 'Code')]
+  ])('does not group inputs with %s', (_, labels) => {
+    const inputs = addLabelled(labels);
+    expect(detectOtpInputs(inputs[0]).mode).toBe('single');
+  });
+
+  it('does not group fields that hold more than one character', () => {
+    const inputs = addLabelled(numbered(6, n => `Promo code ${n}`), { value: 'SAVE10' });
+    expect(detectOtpInputs(inputs[0]).mode).toBe('single');
+  });
+});
