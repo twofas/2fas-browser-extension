@@ -49,6 +49,11 @@ describe('findFallbackOtpInput — one-time-code tier', () => {
     expect(findFallbackOtpInput()).toBeNull();
   });
 
+  it('returns the first box of a one-time-code group without maxlength (Ubiquiti)', () => {
+    const boxes = Array.from({ length: 6 }, () => addInput({ autocomplete: 'one-time-code' }));
+    expect(findFallbackOtpInput()).toBe(boxes[0]);
+  });
+
   it('does not fall through to heuristics when one-time-code fields are ambiguous', () => {
     addInput({ autocomplete: 'one-time-code' });
     addInput({ autocomplete: 'one-time-code' });
